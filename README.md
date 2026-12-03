@@ -1,4 +1,11 @@
 # Engeto SQL projekt – Dostupnost potravin a vývoj mezd v ČR
+# Engeto SQL project – Food affordability and wages in the Czech Republic
+
+**[Česky](#česky) | [English](#english)**
+
+---
+
+# Česky
 
 Projekt analyzuje dostupnost základních potravin v České republice vzhledem k průměrným mzdám v letech **2006–2018** a porovnává tento vývoj s růstem HDP. Všechny dotazy jsou v souboru [`projekt.sql`](projekt.sql) (PostgreSQL), všechna čísla v tomto dokumentu pocházejí z jejich výstupů.
 
@@ -169,3 +176,177 @@ Pearsonova korelace růstu HDP s růstem mezd a cen (dotaz 5b):
 - Průměrná cena „všech potravin“ je prostý průměr cen kategorií s různými jednotkami (kg, l, ks); používá se jen pro meziroční **změny**, nikoli pro úroveň cen.
 - Řada všech kategorií je v roce 2015 zkreslená vstupem vína; kontrola je v dotazu 4b a v otázkách 4 a 5.
 - Korelace v otázce 5 vychází z malého počtu pozorování (11–12).
+
+---
+
+# English
+
+The project analyses the affordability of basic foods in the Czech Republic relative to average wages in **2006–2018** and compares this development with GDP growth. All queries are in [`projekt.sql`](projekt.sql) (PostgreSQL); every number in this document comes from their output.
+
+**Repository contents**
+
+| File | Description |
+|---|---|
+| `projekt.sql` | Script that creates both output tables, data quality checks (DQ1–DQ6) and the queries for the five research questions |
+| `README.md` | This document: methodology, notes on the data and answers to the questions |
+
+**Running it:** the script runs in a database with the Engeto source tables (`czechia_payroll`, `czechia_price`, `countries`, `economies` and the related code lists). The output tables are dropped before they are created (`DROP TABLE IF EXISTS`), so the script can be re-run. Source tables are never modified.
+
+---
+
+## 1. Output tables and methodology
+
+### `t_marek_jungwirth_project_SQL_primary_final`
+Wages and food prices in the Czech Republic for the years both are available (2006–2018). One row = **year × industry × food category**.
+
+- **Wages:** `czechia_payroll`, value type `5958` (average gross wage per employee), calculation `200` (full-time equivalent), averaged over quarters. This is the **monthly gross nominal wage**.
+- **Prices:** `czechia_price`, averaged over weeks and regions into an annual average per category.
+- **Wages and prices are joined only by year.** The wage value therefore repeats for every food category and the price for every industry. The analytical queries deduplicate or aggregate before computing anything.
+- **The "average wage" in the Czech Republic** in questions 2, 4 and 5 is a **simple (unweighted) average across 19 industries**, not weighted by the number of employees. It can therefore differ from the officially published average wage.
+
+### `t_marek_jungwirth_project_SQL_secondary_final`
+GDP, GINI coefficient and population of 45 European countries (`countries.continent = 'Europe'`) over the same period as the primary table (2006–2018), 585 rows in total. Only the Czech Republic rows are used to answer the research questions (question 5); the other countries are supplementary material.
+
+---
+
+## 2. Notes on the output data (missing values and limitations)
+
+| Topic | Finding | Impact |
+|---|---|---|
+| Common period | Wages and prices overlap in 2006–2018 (13 years) | Question 1 looks at wages only in this period, not over the whole wage history |
+| Industries (DQ2) | All 19 industries have data for all 13 years, with no gaps | No limitation |
+| Food categories (DQ1) | 26 of 27 categories have data for all 13 years; **quality white wine only for 2015–2018** | In 2015 a new, more expensive item enters the price average and distorts the year-on-year price growth (see below) |
+| Wages without industry (DQ3) | **86 rows** with type 5958 and calculation 200 but no industry code were excluded | The count matches roughly 22 years × 4 quarters, so it is most likely the national total, not an error. The total is not used; the average is computed from the industries |
+| Prices without region (DQ4) | **7,217 of 108,249** price rows (6.7 %) have no region | These rows are included in the annual average; the effect on the average is probably small but was not tested separately |
+| Secondary table (DQ5) | The table has **585 rows** (45 countries × 13 years). **GDP is missing in 37 rows (6.3 %)** and **GINI in 124 rows (21.2 %)**; population is complete. Missing values stay `NULL` and are not imputed | The Czech Republic has GDP for all 13 years (otherwise GDP growth in question 5 could not be computed), so missing values do not affect the Czech analysis. For other countries, `NULL` values need to be handled, especially for GINI |
+| Nominal values | Wages and prices are in current prices, not adjusted for inflation | Wage growth must be read as nominal |
+
+### Effect of wine on price growth (query 4b)
+Year-on-year growth of the average price across all categories is overstated in 2015 because wine enters the data. Comparison with the series "without wine" (*like-for-like*):
+
+| Year | Price growth, all categories | Price growth without wine |
+|---|---|---|
+| 2015 | −0.55 % | **−2.91 %** |
+| 2016 | −1.19 % | −1.42 % |
+| 2017 | 9.63 % | **10.12 %** |
+| 2018 | 2.17 % | 2.08 % |
+
+In 2007–2014 both series are identical. Questions 1–3 are not affected by wine (wages, absolute prices, growth per category). Questions 4 and 5 are therefore evaluated for both series.
+
+---
+
+## 3. Answers to the research questions
+
+### Question 1: Do wages rise over the years in all industries, or do they fall in some?
+
+**Wages do not rise continuously in all industries.** In 2007–2018 there were **25 year-on-year declines**, affecting **16 of 19 industries**. Wages never fell only in *Other service activities*, *Human health and social work* and *Manufacturing*. Wages fell most often in *Mining and quarrying* (4 times: in 2009, 2013, 2014 and 2016).
+
+| Year | Industries with a decline | Largest decline |
+|---|---|---|
+| 2009 | 4 | Mining and quarrying (−3.12 %) |
+| 2010 | 3 | Education (−1.68 %) |
+| 2011 | 4 | Public administration and defence (−2.27 %) |
+| **2013** | **11** | **Financial and insurance activities (−8.83 %)** |
+| 2014 | 1 | Mining and quarrying (−0.59 %) |
+| 2015 | 1 | Electricity, gas, steam and air conditioning supply (−1.56 %) |
+| 2016 | 1 | Mining and quarrying (−0.57 %) |
+
+- The most striking year is **2013**: the decline hit 11 industries; besides finance (−8.83 %) also, for example, electricity, gas and heat supply (−4.44 %) and mining (−3.24 %).
+- In 2007, 2008, 2012, 2017 and 2018 wages did not fall in any industry.
+- The row "Transportation and storage 2011" with 0.00 % is actually a decline of CZK 0.50 that rounds to zero.
+- The average wage across industries still rose over the period (see question 2).
+
+### Question 2: How many litres of milk and kilograms of bread can be bought in the first and last comparable period?
+
+The comparable period covers **2006 (first)** and **2018 (last)**. The average monthly gross wage could buy:
+
+| | 2006 | 2018 | Change |
+|---|---|---|---|
+| Average wage | CZK 21,165.18 | CZK 33,091.45 | +56.3 % |
+| Price of bread (1 kg) | CZK 16.12 | CZK 24.24 | +50.4 % |
+| **Bread per wage** | **1,312 kg** | **1,365 kg** | **+4.0 %** |
+| Price of milk (1 l) | CZK 14.44 | CZK 19.82 | +37.3 % |
+| **Milk per wage** | **1,465 l** | **1,669 l** | **+13.9 %** |
+
+Wages grew faster than the prices of both foods, so purchasing power increased: slightly for bread (+4.0 %), more for milk (+13.9 %). Quantities are rounded down to whole units.
+
+### Question 3: Which food category is getting more expensive the slowest?
+
+| Rank | Category | Average year-on-year price growth |
+|---|---|---|
+| 1 | **Granulated sugar** | **−1.92 %** |
+| 2 | Red round tomatoes | −0.74 % |
+| 3 | Yellow bananas | +0.81 % |
+
+**Granulated sugar has the lowest average year-on-year growth (−1.92 %).** On average, sugar and tomatoes did not get more expensive but cheaper. If we look for a category that actually gets more expensive, but the slowest, it is **yellow bananas (+0.81 % per year)**. The average is the arithmetic mean of year-on-year changes; only consecutive years are compared.
+
+### Question 4: Is there a year in which food prices grew significantly faster than wages (by more than 10 percentage points)?
+
+**No, there is no such year.** The largest gap between price growth and wage growth was in **2013 (6.65 pp)**.
+
+| Year | Wage growth | Price growth | Difference (pp) |
+|---|---|---|---|
+| 2007 | 6.88 % | 6.76 % | −0.12 |
+| 2008 | 7.69 % | 6.19 % | −1.51 |
+| 2009 | 3.07 % | −6.41 % | −9.49 |
+| 2010 | 1.91 % | 1.94 % | 0.03 |
+| 2011 | 2.33 % | 3.35 % | 1.02 |
+| 2012 | 2.93 % | 6.73 % | 3.80 |
+| **2013** | −1.56 % | 5.10 % | **6.65** |
+| 2014 | 2.57 % | 0.74 % | −1.84 |
+| 2015 | 2.60 % | −0.55 % | −3.15 |
+| 2016 | 3.64 % | −1.19 % | −4.83 |
+| 2017 | 6.17 % | 9.63 % | 3.46 |
+| 2018 | 7.70 % | 2.17 % | −5.53 |
+
+- The query returns all years and an `exceeds_10_pp` column, which is `false` in every row.
+- **Sensitivity to wine (4b):** without wine, price growth in 2017 is 10.12 % while wages grew by 6.17 %, a gap of 3.95 pp. The conclusion does not change. 2013, the year with the largest gap, is not affected by wine.
+- I read the question as a gap of more than 10 percentage points between price growth and wage growth (average of all categories vs. average wage across industries).
+
+### Question 5: Does GDP affect changes in wages and food prices (in the same or the following year)?
+
+Year-on-year growth in 2007–2018 (query 5a). The "Prices without wine" column is the series adjusted for the category that exists only from 2015.
+
+| Year | GDP | Wages | Prices | Prices without wine | Wages next year | Prices next year |
+|---|---|---|---|---|---|---|
+| 2007 | 5.57 % | 6.88 % | 6.76 % | 6.76 % | 7.69 % | 6.19 % |
+| 2008 | 2.69 % | 7.69 % | 6.19 % | 6.19 % | 3.07 % | −6.41 % |
+| 2009 | −4.66 % | 3.07 % | −6.41 % | −6.41 % | 1.91 % | 1.94 % |
+| 2010 | 2.43 % | 1.91 % | 1.94 % | 1.94 % | 2.33 % | 3.35 % |
+| 2011 | 1.76 % | 2.33 % | 3.35 % | 3.35 % | 2.93 % | 6.73 % |
+| 2012 | −0.79 % | 2.93 % | 6.73 % | 6.73 % | −1.56 % | 5.10 % |
+| 2013 | −0.05 % | −1.56 % | 5.10 % | 5.10 % | 2.57 % | 0.74 % |
+| 2014 | 2.26 % | 2.57 % | 0.74 % | 0.74 % | 2.60 % | −0.55 % |
+| 2015 | 5.39 % | 2.60 % | −0.55 % | −2.91 % | 3.64 % | −1.19 % |
+| 2016 | 2.54 % | 3.64 % | −1.19 % | −1.42 % | 6.17 % | 9.63 % |
+| 2017 | 5.17 % | 6.17 % | 9.63 % | 10.12 % | 7.70 % | 2.17 % |
+| 2018 | 3.20 % | 7.70 % | 2.17 % | 2.08 % | – | – |
+
+Pearson correlation of GDP growth with wage and price growth (query 5b):
+
+| | Same year | Following year |
+|---|---|---|
+| Wages | 0.44 (p ≈ 0.15) | **0.68 (p ≈ 0.02)** |
+| Prices, all categories | 0.49 (p ≈ 0.11) | −0.03 (p ≈ 0.93) |
+| Prices without wine | 0.41 (p ≈ 0.18) | −0.04 (p ≈ 0.91) |
+
+*P-values are indicative, computed from table 5a outside SQL (11 pairs for the following year, 12 for the same year).*
+
+**Conclusion**
+
+- **Wages:** GDP growth shows up in wage growth **with a one-year lag** (r = 0.68). This result is robust: leaving out any single year keeps the correlation between 0.61 and 0.80. In the same year the relationship is weaker and uncertain (r = 0.44).
+  - After strong GDP growth in 2007 (+5.57 %), wages rose by 7.69 % in 2008. After growth in 2017 (+5.17 %), wages rose by 7.70 % in 2018.
+  - After GDP growth in 2015 (+5.39 %), wages did not accelerate in the same year (+2.60 % vs. +2.57 % in 2014). The acceleration came only in 2016 (+3.64 %).
+  - After GDP declines in 2012 (−0.79 %) and 2013 (−0.05 %), wages fell by 1.56 % in 2013. It is the only year in the data in which the average wage fell.
+- **Food prices:** there is **no** stable relationship with GDP. The seemingly moderate same-year correlation (r = 0.49) comes **entirely from 2009** (GDP −4.66 %, prices −6.41 %). Without that year it drops to 0.00. In the following year the correlation is zero (−0.03). Strong GDP growth in 2007, 2015 and 2017 came with price changes of +6.76 %, −0.55 % and +9.63 %, with no common direction. Using the series without wine does not change the conclusion.
+- **Limitations:** the data has only 11–12 observations, correlation does not imply causation, and food prices are also driven by other factors (agricultural output, weather, exchange rate, taxes) that the analysis does not include.
+
+---
+
+## 4. Limitations of the analysis (summary)
+
+- The analysis uses **nominal** wages and prices, not adjusted for inflation.
+- The "average wage" is an unweighted average of 19 industries.
+- The average price of "all foods" is a simple average of category prices with different units (kg, l, pcs); it is used only for year-on-year **changes**, not for price levels.
+- The all-categories series is distorted in 2015 by wine entering the data; this is checked in query 4b and in questions 4 and 5.
+- The correlations in question 5 are based on a small number of observations (11–12).
